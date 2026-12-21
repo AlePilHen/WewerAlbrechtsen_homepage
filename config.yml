@@ -21,6 +21,9 @@ group:
     - "0000-0001-6528-5615"  # Nina
     - "0009-0005-7609-3308"  # Caroline
     - "0000-0002-3861-8469"  # Michael
+    - "0009-0006-0436-2393"  # Josephine
+    - "0009-0005-8242-357X"  # Anton
+
 
   # The group leader. The publications page starts at this person's first
   # paper as last author.
@@ -79,6 +82,7 @@ journals:
     - Clin Chem
     - Circulation
     - Eur Heart J
+    - CARDIOVASC DIABETOL
 
 # ------------------------------------------------------------------
 # New papers. Each widget has tabs; each tab is one search.
