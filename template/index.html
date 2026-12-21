@@ -52,20 +52,7 @@ a:hover { color: var(--hue, var(--blue)); }
 a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
 .wrap { max-width: 1480px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
 
-/* Header */
-.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 28px; }
-.eyebrow { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: .04em; }
-h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(22px, 3vw, 30px); margin: 2px 0 0; letter-spacing: -.01em; text-wrap: balance; }
-.sub { font-size: 13px; color: var(--muted); }
-.search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-.search input {
-  font: inherit; width: 300px; max-width: 100%; padding: 8px 12px; border-radius: var(--radius);
-  border: 1px solid var(--line); background: var(--surface); color: var(--fg);
-}
-.search a { font-size: 13px; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted); white-space: nowrap; }
-.search a:hover { color: var(--blue); border-color: var(--blue); }
-/* The three buttons move as one group: next to the search bar, or all together below it */
-.search-links { display: flex; gap: 8px; flex-wrap: nowrap; }
+/* The header (title, page tabs, search) is shared by all pages: see template/header.html */
 
 /* Columns, each with its own colour */
 .cols { display: grid; grid-template-columns: 280px minmax(0, 1fr) 320px; gap: 26px; align-items: start; }
@@ -190,26 +177,11 @@ footer summary::-webkit-details-marker { display: none; }
 .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ok); display: inline-block; transform: translateY(-1px); }
 .dot.bad { background: var(--bad); }
 .status .why { overflow-wrap: anywhere; }
-@media (prefers-reduced-motion: no-preference) { .tab, .chip, .search a { transition: color .15s, border-color .15s, background-color .15s; } }
+@media (prefers-reduced-motion: no-preference) { .tab, .chip { transition: color .15s, border-color .15s, background-color .15s; } }
 </style>
 
 <div class="wrap">
-  <header class="top">
-    <div>
-      <div class="eyebrow" id="eyebrow"></div>
-      <h1 id="group-name"></h1>
-      <div class="sub" id="group-sub"></div>
-    </div>
-    <div class="search" role="search">
-      <label for="q" hidden>Search a gene, protein or topic</label>
-      <input id="q" type="search" placeholder="Search a gene, protein or topic…" autocomplete="off">
-      <span class="search-links">
-        <a id="q-pubmed" href="https://pubmed.ncbi.nlm.nih.gov/" target="_blank" rel="noopener">PubMed ↗</a>
-        <a id="q-uniprot" href="https://www.uniprot.org/" target="_blank" rel="noopener">UniProt ↗</a>
-        <a id="q-ot" href="https://platform.opentargets.org/" target="_blank" rel="noopener">Open Targets ↗</a>
-      </span>
-    </div>
-  </header>
+  <!--__HEADER__-->
 
   <main class="cols">
     <section class="col left" aria-label="Group">
@@ -281,28 +253,6 @@ const exTag = (on) => on ? '<span class="example" title="Example data. Add your 
 const imgTag = (src, alt) => src
   ? `<img class="daily-img" src="${esc(src)}" alt="${esc(plain(alt))}" loading="lazy" onerror="this.outerHTML='<div class=&quot;img-missing&quot;>Image could not be loaded here. Open the full item to see it.</div>'">`
   : "";
-
-function isoWeek(d) {
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day);
-  return Math.ceil(((t - new Date(Date.UTC(t.getUTCFullYear(), 0, 1))) / DAY + 1) / 7);
-}
-
-/* ---------- Header ---------- */
-function header() {
-  $("group-name").textContent = DASH.group.name;
-  $("group-sub").textContent = DASH.group.subtitle || "";
-  $("eyebrow").textContent = `Week ${isoWeek(today)} · ${today.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`;
-  const q = $("q");
-  const upd = () => {
-    const raw = q.value.trim(), v = encodeURIComponent(raw);
-    $("q-pubmed").href = raw ? `https://pubmed.ncbi.nlm.nih.gov/?term=${v}&sort=date` : "https://pubmed.ncbi.nlm.nih.gov/";
-    $("q-uniprot").href = raw ? `https://www.uniprot.org/uniprotkb?query=${v}+AND+organism_id:9606` : "https://www.uniprot.org/";
-    $("q-ot").href = raw ? `https://platform.opentargets.org/search?q=${v}` : "https://platform.opentargets.org/";
-  };
-  q.addEventListener("input", upd);
-  q.addEventListener("keydown", (e) => { if (e.key === "Enter") $("q-pubmed").click(); });
-}
 
 /* ---------- Left column ---------- */
 function latest() {
@@ -544,7 +494,7 @@ function footer() {
 }
 
 if (DASH) {
-  header(); latest(); comingUp(); chart(); links();
+  latest(); comingUp(); chart(); links();
   tabbedWidget("news", "News", "RSS", "Science & research news", DASH.news || [], { filters: false, item: newsItem, per: 4 });
   (DASH.paper_widgets || []).forEach((w, i) => tabbedWidget(`papers-${i}`, "New papers", "Europe PMC", w.title, w.tabs, { filters: true, item: paperItem, per: 4 }));
   spotlight(); target(); owid(); motm(); footer();

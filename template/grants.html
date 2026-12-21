@@ -1,0 +1,80 @@
+<title>Group Grants</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Grants page: for now a placeholder ("Coming soon") with links to funders' own pages.
+   Same colours and fonts as the dashboard; ochre marks funding. */
+:root {
+  --bg: #eceff3; --surface: #ffffff; --surface-2: #f4f6f9; --fg: #1a2330; --muted: #5c6a7b; --line: #dbe1e8;
+  --blue: #2c5aa8; --blue-soft: #e3ebf8; --teal: #1d6b67; --teal-soft: #dcefec; --ochre: #94650f; --ochre-soft: #f5ebd6;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --radius: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11151b; --surface: #191f28; --surface-2: #202733; --fg: #e2e7ee; --muted: #8f9cad; --line: #29313d;
+    --blue: #86a9e8; --blue-soft: #233149; --teal: #5bbfb5; --teal-soft: #173230; --ochre: #e2b45c; --ochre-soft: #2f2715;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11151b; --surface: #191f28; --surface-2: #202733; --fg: #e2e7ee; --muted: #8f9cad; --line: #29313d;
+  --blue: #86a9e8; --blue-soft: #233149; --teal: #5bbfb5; --teal-soft: #173230; --ochre: #e2b45c; --ochre-soft: #2f2715;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 14.5px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+}
+a { color: inherit; text-decoration: none; }
+a:hover { color: var(--ochre); }
+a:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
+.wrap { max-width: 1480px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+
+/* The header (title, page tabs, search) is shared by all pages: see template/header.html */
+
+/* Page content */
+.content { max-width: 760px; display: flex; flex-direction: column; gap: 8px; }
+.kicker { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--ochre); }
+.page-title { font-family: var(--font-display); font-weight: 700; font-size: 24px; line-height: 1.15; margin: 0; letter-spacing: -.01em; padding-bottom: 6px; border-bottom: 2px solid var(--fg); }
+.soon { background: var(--ochre-soft); border-radius: var(--radius); padding: 18px 20px; margin-top: 6px; display: flex; flex-direction: column; gap: 12px; }
+.soon h3 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin: 0; }
+.soon p { margin: 0; max-width: 60ch; }
+.funders { display: flex; flex-wrap: wrap; gap: 8px; }
+.funders a { font-size: 13.5px; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); white-space: nowrap; }
+.funders a:hover { border-color: var(--ochre); }
+</style>
+
+<div class="wrap">
+  <!--__HEADER__-->
+
+  <main class="content">
+    <div class="kicker">Funding</div>
+    <h2 class="page-title">Grants to apply for</h2>
+    <section class="soon" aria-label="Coming soon">
+      <h3>Coming soon</h3>
+      <p id="soon-text">This page will list open calls and upcoming deadlines that are relevant to the group.</p>
+      <div class="funders" id="funders"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+const GRANTS = /*__GRANTS__*/null;
+
+/* Links to funders' own pages (from "grants: links:" in config.yml) */
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const funders = (GRANTS && GRANTS.links) || [];
+if (funders.length) {
+  document.getElementById("soon-text").textContent += " Until then, the funders' own pages:";
+  document.getElementById("funders").innerHTML = funders
+    .map((f) => `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name)} ↗</a>`).join("");
+}
+</script>

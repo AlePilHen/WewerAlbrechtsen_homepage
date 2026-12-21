@@ -127,6 +127,7 @@ Everything is in `config.yml`:
 | How far back to look for papers | `window_days:` (overall, or per tab) |
 | News feeds | `news:` (any RSS or Atom feed) |
 | Quick links | `links:` |
+| Funders linked from the Grants page | `grants:` |
 | Group members, sections and papers to leave out | `group:` |
 | Calendar ("Coming up"): sources, keywords, conferences, time windows | `events:` |
 | Turn off a daily box | `daily:` (remove the line or set it to `false`) |
@@ -140,8 +141,10 @@ Everything is in `config.yml`:
 - If a tab is empty, widen `window_days` or add synonyms.
 - The filter buttons (All · Preprints · Reviews · Key journals) work automatically for every tab.
 
-Design changes (colours, layout) go in `template/index.html` (dashboard) and
-`template/publications.html` (publications page).
+Design changes (colours, layout) go in `template/index.html` (dashboard),
+`template/publications.html` (publications page) and `template/grants.html` (grants page).
+The header that all three share (group name, date, page tabs, search) is in
+`template/header.html`.
 
 ## 5. Check that it keeps working
 

@@ -11,6 +11,11 @@ place, and rebuilds itself every morning.
 
 ## What it shows
 
+The site has three pages, reached by tabs at the top: **Dashboard**, **Publications** and
+**Grants**. The header (group name, today's date, the tabs and a search box) is the same on
+every page; the search box sends a gene, protein or topic straight to PubMed, UniProt or
+Open Targets.
+
 **The dashboard** (`index.html`) has three columns:
 
 | Left: the group | Middle: reading | Right: daily and monthly picks |
@@ -20,13 +25,13 @@ place, and rebuilds itself every morning.
 | The group's papers per year | | PDB-101's Molecule of the Month |
 | Quick links to databases, societies and funders | | |
 
-A search box at the top sends a gene, protein or topic straight to PubMed, UniProt or
-Open Targets.
-
 **The publications page** (`publications.html`) lists all of the group's papers since the PI's
 first paper as last author. It can be searched (titles, abstracts, authors and journals) and
 filtered by year, journal, paper type, group member and author position, and research section.
 The list can be downloaded as a spreadsheet (CSV) or for a reference manager (BibTeX).
+
+**The grants page** (`grants.html`) is a placeholder for now: it will list open calls and
+deadlines relevant to the group, and until then links to the funders' own pages.
 
 ![The publications page, shown with example data](docs/img/publications.png)
 
@@ -43,7 +48,7 @@ template/  ─┼─► scripts/build.py ─┼─ OpenAlex, ORCID   (group publ
             │         │           ├─ Protein Spotlight, Our World in Data, PDB-101
             │         │           └─ DDSA, DDEA, TeSS, … (courses and conferences)
             │         ▼
-            │   site/index.html, site/publications.html
+            │   site/index.html, publications.html, grants.html
             └──────────► GitHub Pages
 ```
 
@@ -75,8 +80,10 @@ shown from the publishers' own sites and never copied.
 config.yml                    everything that can be adjusted: searches, journals, feeds,
                               group members, sections, calendar sources, links
 scripts/build.py              fetches the data and writes the pages
+template/header.html          the header shared by all pages (title, tabs, search)
 template/index.html           the dashboard (HTML, CSS and JavaScript)
 template/publications.html    the publications page
+template/grants.html          the grants page (placeholder)
 sample_data.json              example data, for building without internet access
 example.html                  the dashboard built from the example data
 docs/HOW_TO_SET_UP.md         step-by-step set-up and configuration guide
@@ -89,6 +96,7 @@ Each build writes these files to `site/` (not stored in the repository):
 |---|---|
 | `index.html`, `data.json` | The dashboard, and the data it shows |
 | `publications.html`, `publications.json` | The publications page, and the group's papers as JSON |
+| `grants.html` | The grants page |
 | `publications_report.txt` | Group papers that were left out, and why |
 | `events_report.txt` | Every event the calendar considered, and why it was shown or left out |
 

@@ -1,0 +1,102 @@
+<style>
+/* Shared header: the same on every page (dashboard, publications, grants).
+   The build script puts this file into each page and fills in the group's name.
+   Title on the left, page tabs in the middle, search on the right; they wrap on narrow screens. */
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 28px; }
+.top .eyebrow { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+.top h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(22px, 3vw, 30px); margin: 2px 0 0; letter-spacing: -.01em; text-wrap: balance; }
+.top .sub { font-size: 13px; color: var(--muted); }
+
+/* Page tabs: a switch with the current page filled in */
+.pages { display: flex; gap: 2px; padding: 3px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.pages a { font-size: 14px; font-weight: 500; padding: 6px 16px; border-radius: var(--radius); color: var(--muted); white-space: nowrap; text-align: center; }
+.pages a:hover { color: var(--blue); }
+.pages a[aria-current="page"] { font-weight: 600; background: var(--fg); color: var(--bg); }
+
+/* Search: a gene, protein or topic, sent to PubMed, UniProt or Open Targets */
+.search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.search input {
+  font: inherit; width: 300px; max-width: 100%; padding: 8px 12px; border-radius: var(--radius);
+  border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+}
+.search a { font-size: 13px; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--muted); white-space: nowrap; }
+.search a:hover { color: var(--blue); border-color: var(--blue); }
+/* The three buttons move as one group: next to the search bar, or all together below it */
+.search-links { display: flex; gap: 8px; flex-wrap: nowrap; }
+
+/* When the three don't fit in one row (the script below checks): the title on its own line,
+   then the tabs (left) and the search (right) together on the line below */
+.top.two-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+.top.two-rows > div:first-child { grid-column: 1 / -1; }
+.top.two-rows .search { justify-content: flex-end; }
+/* Phones: title, tabs and search stacked, the tabs full width */
+@media (max-width: 720px) {
+  .top > * { width: 100%; }
+  .pages a { flex: 1; padding: 8px 0; }
+}
+@media (prefers-reduced-motion: no-preference) { .pages a, .search a { transition: color .15s, border-color .15s, background-color .15s; } }
+</style>
+
+<header class="top">
+  <div>
+    <div class="eyebrow" id="eyebrow"></div>
+    <h1>__GROUP_NAME__</h1>
+    <div class="sub">__GROUP_SUB__</div>
+  </div>
+  <nav class="pages" aria-label="Pages">
+    <a href="index.html" data-tab="dashboard">Dashboard</a>
+    <a href="publications.html" data-tab="publications">Publications</a>
+    <a href="grants.html" data-tab="grants">Grants</a>
+  </nav>
+  <div class="search" role="search">
+    <label for="q" hidden>Search a gene, protein or topic</label>
+    <input id="q" type="search" placeholder="Search a gene, protein or topic…" autocomplete="off">
+    <span class="search-links">
+      <a id="q-pubmed" href="https://pubmed.ncbi.nlm.nih.gov/" target="_blank" rel="noopener">PubMed ↗</a>
+      <a id="q-uniprot" href="https://www.uniprot.org/" target="_blank" rel="noopener">UniProt ↗</a>
+      <a id="q-ot" href="https://platform.opentargets.org/" target="_blank" rel="noopener">Open Targets ↗</a>
+    </span>
+  </div>
+</header>
+
+<script>
+/* Header: today's date (week number and date) and the search links */
+(function () {
+  const today = new Date();
+  // ISO week number (weeks start on Monday; week 1 contains the first Thursday of the year)
+  const t = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  const week = Math.ceil(((t - new Date(Date.UTC(t.getUTCFullYear(), 0, 1))) / 86400000 + 1) / 7);
+  document.getElementById("eyebrow").textContent =
+    `Week ${week} · ${today.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`;
+
+  const q = document.getElementById("q");
+  const links = {
+    pubmed: document.getElementById("q-pubmed"),
+    uniprot: document.getElementById("q-uniprot"),
+    ot: document.getElementById("q-ot"),
+  };
+  q.addEventListener("input", () => {
+    const raw = q.value.trim(), v = encodeURIComponent(raw);
+    links.pubmed.href = raw ? `https://pubmed.ncbi.nlm.nih.gov/?term=${v}&sort=date` : "https://pubmed.ncbi.nlm.nih.gov/";
+    links.uniprot.href = raw ? `https://www.uniprot.org/uniprotkb?query=${v}+AND+organism_id:9606` : "https://www.uniprot.org/";
+    links.ot.href = raw ? `https://platform.opentargets.org/search?q=${v}` : "https://platform.opentargets.org/";
+  });
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") links.pubmed.click(); });
+
+  // Layout: if title, tabs and search don't fit in one row, switch to two tidy rows (not on phones,
+  // where everything is stacked anyway). Checked again when the window is resized or fonts load.
+  const top = document.querySelector(".top");
+  const fit = () => {
+    top.classList.remove("two-rows");
+    const [title, , search] = top.children;
+    // Items in one row line up at the bottom, so the search ends lower only if it wrapped
+    const bottom = (el) => el.offsetTop + el.offsetHeight;
+    const wrapped = bottom(search) > bottom(title) + 5;
+    top.classList.toggle("two-rows", wrapped && window.innerWidth > 720);
+  };
+  window.addEventListener("resize", fit);
+  if (document.fonts) document.fonts.ready.then(fit);
+  fit();
+})();
+</script>

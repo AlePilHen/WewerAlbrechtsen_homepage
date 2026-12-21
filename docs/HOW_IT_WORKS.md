@@ -1,21 +1,25 @@
 # How the dashboard build works
 
 This document explains what `scripts/build.py` does, step by step, and what the main
-functions are for. It is meant for whoever maintains the dashboard. For setting it up,
-see `README.md`; for changing what is shown, see the comments in `config.yml`.
+functions are for. It is meant for whoever maintains the dashboard. For what the project
+is, see the [README](../README.md); for setting it up, see [HOW_TO_SET_UP.md](HOW_TO_SET_UP.md);
+for changing what is shown, see the comments in `config.yml`.
 
 ---
 
 ## The big picture
 
-The dashboard is a single static web page. Nothing runs on a server. Instead, once a day
-GitHub Actions runs `build.py`, which:
+The site is three static web pages (dashboard, publications, grants), linked by tabs in a
+shared header. Nothing runs on a server. Instead, once a day GitHub Actions runs `build.py`, which:
 
 1. reads `config.yml`,
 2. fetches fresh data from a set of public sources,
 3. puts all of it into one JSON object,
 4. pastes that JSON into `template/index.html` and saves the result as `site/index.html`,
-5. does the same for the group's publications, giving `site/publications.html`.
+5. does the same for the group's publications, giving `site/publications.html`, and for the
+   grants page, giving `site/grants.html`.
+
+Each page also gets the shared header from `template/header.html`.
 
 The page's own JavaScript then draws everything from that embedded data when someone opens it.
 
@@ -47,8 +51,10 @@ The page's own JavaScript then draws everything from that embedded data when som
 |---|---|
 | `config.yml` | Everything you are expected to change: searches, feeds, journals, links, ORCIDs |
 | `scripts/build.py` | The build script described here |
+| `template/header.html` | The header shared by all pages: date, group name, page tabs, search. Put into each page where it says `<!--__HEADER__-->` |
 | `template/index.html` | The dashboard design (HTML, CSS and JavaScript). Contains the placeholder `/*__DATA__*/null` where the data goes |
 | `template/publications.html` | The publications page design. Contains the placeholder `/*__PUBS__*/null` |
+| `template/grants.html` | The grants page design (a placeholder for now). Contains the placeholder `/*__GRANTS__*/null` |
 | `sample_data.json` | Saved example data, used with `--sample` to build the page without internet |
 | `.github/workflows/build.yml` | Tells GitHub when to run the build (daily, on every change, or by hand) and publishes `site/` |
 | `site/` | The output. Created by the build; not stored in the repository |
@@ -364,19 +370,37 @@ The page works out the registration label itself ("Apply by 15 Nov", "Deadline i
 "Deadline passed 2 days ago"), using the viewer's date. That way the label is correct over a
 weekend, when the page isn't rebuilt.
 
-### Step 6: Writing the pages (`render`, `fill_template`)
+### Step 6: Writing the pages (`render`, `fill_template`, `page_header`)
 
-1. Reads `template/index.html`.
+1. Reads `template/index.html` and puts the shared header in place of `<!--__HEADER__-->`
+   (**`page_header()`**: reads `template/header.html`, fills in the group's name and
+   subtitle, and marks the current page's tab with `aria-current="page"`).
 2. Converts all data to JSON and replaces the placeholder `/*__DATA__*/null` with it.
    (Any `</` in the data is escaped so it can't accidentally close the `<script>` tag.)
 3. Wraps it in a minimal HTML document and writes `site/index.html`.
 4. Also writes `site/data.json`, the same data in readable form, which is handy for
    checking what the build fetched.
-5. If step 3 found real publications, does the same for `template/publications.html`
-   (placeholder `/*__PUBS__*/null`) and writes `site/publications.html` and
-   `site/publications.json`. The dashboard then shows an "All publications →" link under
+5. Does the same for `template/publications.html` (placeholder `/*__PUBS__*/null`) and
+   writes `site/publications.html`, plus `site/publications.json` when step 3 found real
+   publications. Without them (no ORCIDs yet), the page says so, so the Publications tab
+   always works. With them, the dashboard also shows an "All publications →" link under
    "Latest publication".
-6. Writes `site/publications_report.txt` (see step 3) and `site/events_report.txt` (see step 5).
+6. Does the same for `template/grants.html` (placeholder `/*__GRANTS__*/null`) and writes
+   `site/grants.html`. Its funder links come from `grants: links:` in `config.yml`, or, if
+   that section is missing, from the quick links whose note says "funding" (`grant_links()`).
+7. Writes `site/publications_report.txt` (see step 3) and `site/events_report.txt` (see step 5).
+
+#### The shared header
+
+`template/header.html` holds the header's styles, markup and a short script. The script
+writes today's week number and date, updates the PubMed/UniProt/Open Targets links as you
+type, and checks whether the title, tabs and search fit in one row. If they don't (on a
+narrower screen), it adds the class `two-rows`, which puts the title on its own line and the
+tabs and search on the line below. On phones everything is stacked.
+
+To add a tab: add a link to the `<nav class="pages">` in `header.html` with its own
+`data-tab` name, make a template for the page, and write it in `render()` with
+`fill_template(..., active="<that data-tab name>")`.
 
 #### The publications page
 
@@ -501,8 +525,10 @@ The lead does not have to be in `orcids:`, but usually is.
 **Keep a paper that the last-author rule leaves out.** Find it in `publications_report.txt`
 and add its DOI under `group: include_papers:`.
 
-**Change the design.** Everything visual is in `template/index.html`. Colours are defined
-once, at the top of the `<style>` block, for light and dark mode. To try changes quickly, use
+**Change the design.** Everything visual is in the templates: `template/index.html`
+(dashboard), `template/publications.html`, `template/grants.html`, and `template/header.html`
+for the header they share. Colours are defined at the top of each page's `<style>` block, for
+light and dark mode. To try changes quickly, use
 `python scripts/build.py --sample sample_data.json` and refresh `site/index.html` in the
 browser.
 
@@ -515,7 +541,7 @@ browser.
 | `!!  … HTTP 429` | The source is rate-limiting | Usually temporary; the next daily build will work. The script already retries three times |
 | A paper tab is always empty | The search is too narrow, or journal names don't match | Widen `window_days`, add synonyms, or check the journal abbreviation in PubMed's NLM Catalog |
 | A paper tab is very noisy | The search is too broad | Add `none_of` terms, or switch the tab to `journals: key` |
-| `!!  OpenAlex  HTTP 401` | No OpenAlex API key, or a wrong one | Add the `OPENALEX_API_KEY` secret (see the README) |
+| `!!  OpenAlex  HTTP 401` | No OpenAlex API key, or a wrong one | Add the `OPENALEX_API_KEY` secret (see [HOW_TO_SET_UP.md](HOW_TO_SET_UP.md)) |
 | `!!  <conference>  no page found for …` | The society moved its pages | Find the new address and update `config.yml` |
 | `!!  <conference>  page found, but no dates recognised` | The dates are written in an unusual way, or are shown as an image | Check the page; if needed, add the format to `DATE_PATTERNS` |
 | `!!  DDEA  … does not allow automated reading` | The site's robots.txt forbids it | Nothing to fix: DDEA events still appear when DDSA lists them |

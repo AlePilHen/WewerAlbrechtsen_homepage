@@ -317,7 +317,7 @@ def openalex_group_works(orcids: list[str], api_key: str = "") -> list[dict]:
             raise OpenAlexKeyError(
                 f"HTTP {code}: OpenAlex refused the request. "
                 + ("Check that the API key is correct." if api_key else
-                   "It needs a free API key (OPENALEX_API_KEY); see the README."))
+                   "It needs a free API key (OPENALEX_API_KEY); see docs/HOW_TO_SET_UP.md."))
         raise
     progress_done(f"        OpenAlex: {plural(len(works), 'work')} found")
     return works
@@ -2010,9 +2010,20 @@ def write_event_report(path: pathlib.Path) -> None:
 # Render
 # ====================================================================
 
-def fill_template(name: str, placeholder: str, data: dict) -> str:
-    """Put the data into a template. "</" is escaped so it can't close the <script> tag early."""
+def page_header(group: dict, active: str) -> str:
+    """The header shared by all pages (template/header.html): the group's name, the page tabs
+    with the current one marked, and the search bar."""
+    header = (ROOT / "template" / "header.html").read_text(encoding="utf-8")
+    header = header.replace("__GROUP_NAME__", html.escape(group["name"]))
+    header = header.replace("__GROUP_SUB__", html.escape(group.get("subtitle", "")))
+    return header.replace(f'data-tab="{active}"', f'data-tab="{active}" aria-current="page"')
+
+
+def fill_template(name: str, placeholder: str, data: dict | None, group: dict, active: str) -> str:
+    """Put the shared header and the data into a template.
+    "</" is escaped so the data can't close the <script> tag early."""
     tpl = (ROOT / "template" / name).read_text(encoding="utf-8")
+    tpl = tpl.replace("<!--__HEADER__-->", page_header(group, active))
     return tpl.replace(placeholder, json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
 
 
@@ -2022,23 +2033,40 @@ def as_page(body: str) -> str:
             '</head>\n<body>\n' + body + "\n</body>\n</html>\n")
 
 
+def grant_links(cfg: dict) -> list[dict]:
+    """Funders shown on the Grants page: "grants: links:" in config.yml, or else the quick links
+    whose note mentions funding."""
+    links = (cfg.get("grants") or {}).get("links")
+    if links is None:
+        links = [item for grp in cfg.get("links", []) for item in grp.get("items", [])
+                 if "funding" in str(item.get("note", "")).lower()]
+    return [{"name": item["name"], "url": item["url"]} for item in links if item.get("name") and item.get("url")]
+
+
 def render(data: dict, out_dir: pathlib.Path, fragment: pathlib.Path | None,
-           publications: dict | None = None) -> None:
+           publications: dict | None, grants: dict) -> None:
+    """Write the three pages (dashboard, publications, grants), each with the shared header."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    body = fill_template("index.html", "/*__DATA__*/null", data)
-    (out_dir / "index.html").write_text(as_page(body), encoding="utf-8")
+    group = data["group"]
+
+    def write(page: str, body: str) -> None:
+        (out_dir / page).write_text(as_page(body), encoding="utf-8")
+        if fragment:   # the same page without the <html> wrapper, for previews
+            name = fragment.name if page == "index.html" else f"{fragment.stem}-{page}"
+            fragment.with_name(name).write_text(body, encoding="utf-8")
+
+    write("index.html", fill_template("index.html", "/*__DATA__*/null", data, group, "dashboard"))
     (out_dir / "data.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    if fragment:
-        fragment.write_text(body, encoding="utf-8")
+
     # The publications page: the data is put into the page itself (so it also works when the
-    # file is opened from disk) and saved as publications.json for downloading / reuse
+    # file is opened from disk) and saved as publications.json for downloading / reuse.
+    # Without data (no ORCIDs yet) the page says so, so the Publications tab always works.
+    pub_data = {**publications, "group": group} if publications else None
+    write("publications.html", fill_template("publications.html", "/*__PUBS__*/null", pub_data, group, "publications"))
     if publications:
-        pub_data = {**publications, "group": data["group"]}
-        pub_body = fill_template("publications.html", "/*__PUBS__*/null", pub_data)
-        (out_dir / "publications.html").write_text(as_page(pub_body), encoding="utf-8")
         (out_dir / "publications.json").write_text(json.dumps(publications, ensure_ascii=False, indent=1), encoding="utf-8")
-        if fragment:
-            fragment.with_name(fragment.stem + "-publications.html").write_text(pub_body, encoding="utf-8")
+
+    write("grants.html", fill_template("grants.html", "/*__GRANTS__*/null", grants, group, "grants"))
 
 
 def rel(p: pathlib.Path) -> str:
@@ -2104,12 +2132,16 @@ def main() -> int:
         data = {**base, "paper_widgets": papers, "news": news, "group_pubs": group, "daily": daily,
                 "events": events, "status": STATUS}
 
-    step(n, n, "Writing the page")
-    render(data, args.out, args.fragment, publications)
-    log(f"    ok  {rel(args.out / 'index.html')}")
+    step(n, n, "Writing the pages")
+    grants = {"links": grant_links(cfg)}
+    render(data, args.out, args.fragment, publications, grants)
+    log(f"    ok  {rel(args.out / 'index.html')} (dashboard)")
     if publications:
         log(f"    ok  {rel(args.out / 'publications.html')} and publications.json "
             f"({plural(len(publications['papers']), 'paper')})")
+    else:
+        log(f"    ok  {rel(args.out / 'publications.html')} (no publications yet: add ORCIDs under group: in config.yml)")
+    log(f"    ok  {rel(args.out / 'grants.html')} (placeholder, {plural(len(grants['links']), 'funder link')})")
     if PUB_REPORT:
         write_pub_report(args.out / "publications_report.txt")
         log(f"    ok  {rel(args.out / 'publications_report.txt')} (group papers left out, and why)")
