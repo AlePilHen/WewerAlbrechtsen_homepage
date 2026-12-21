@@ -307,3 +307,136 @@ links:
       - { name: Steno Copenhagen, url: "https://www.sdcc.dk/", note: SDCC }
       - { name: Novo Nordisk Fonden, url: "https://novonordiskfonden.dk/", note: funding }
       - { name: DFF, url: "https://dff.dk/", note: funding }
+
+
+# ------------------------------------------------------------------
+# Grants page (the "Grants" tab): calls for funding, sorted by deadline.
+# Found automatically in DTU's funding calendar and Bispebjerg Hospital's
+# list of foundations, plus the entries added by hand below.
+# What was shown and left out, and why: grants_report.txt next to the page.
+# ------------------------------------------------------------------
+grants:
+  closing_soon_days: 14        # "Closing soon" when the deadline is closer than this
+  horizon_days: 365            # show calls up to this many days ahead
+
+  # "Especially relevant" (teal tag): these funders, these words in a call's name or
+  # description, or (part of) these call names. An entry below can also say relevant: true.
+  relevant_funders: [Danish Diabetes and Endocrine Academy, DDEA, EFSD, European Foundation for the Study of Diabetes, Diabetesforeningen]
+  relevant_words: [diabet*, endocrin*, endokrin*, metabol*, liver, biomarker*, biomarkør*, proteom*]
+  relevant_names: []
+
+  sources:
+    dtu:                       # DTU's funding calendar (the larger Danish and EU funders)
+      url: https://www.inside.dtu.dk/en/research/funding-for-your-research/funding-calendar-and-categories/funding-calendar
+      # Only calls from these funders (health and life sciences) ...
+      funders: [Novo Nordisk Foundation, Independent Research Fund Denmark, DFF, Lundbeck*, MSCA, Marie Sklodowska-Curie, Horizon Europe, EMBO, Danish Diabetes, Carlsberg*]
+      # ... and not large, collaborative or off-topic ones (words in the call's name)
+      exclude_words: [collaborative, collaboration*, challenge, synergy, centre*, center*, infrastructure, instrumentation,
+                      equipment, professorship*, distinguished, innovator, Research Project2, ERC, EIC, Semper Ardens Advance,
+                      green transition, plant science, agriculture, industrial, environmental, arctic, energy, societal, Pioneer]
+    hospital:                  # Bispebjerg Hospital's list of foundations and deadlines
+      url: https://www.bispebjerghospital.dk/afdelinger-og-klinikker/center-for-translationel-forskning/sider/fonde-og-ans%C3%B8gningsfrister.aspx
+
+  # Added by hand (e.g. from KU emails). Give ONE of:
+  #   deadline: 2027-03-15            an exact date
+  #   yearly: "15 March" / "March"    repeats every year ("March" = expected month);
+  #                                   also "4th Friday of January"; a list for several a year
+  #   month: 2027-02                  an expected month, once
+  #   rolling: true                   no fixed deadline
+  # type: PhD, Postdoc, Project or Early investigator (several: "PhD, Postdoc")
+  entries:
+    - name: "PhD scholarships and postdoctoral fellowships"
+      funder: "Danish Diabetes and Endocrine Academy (DDEA)"
+      type: "PhD, Postdoc"
+      yearly: August
+      url: "https://ddeacademy.dk/"
+    - name: "Project Grants in Endocrinology and Metabolism, Nordic Region"
+      funder: "Novo Nordisk Foundation"
+      type: Project
+      amount: "up to DKK 4.5 million"
+      yearly: June
+      relevant: true
+      url: "https://novonordiskfonden.dk/en/grant/project-grants-in-endocrinology-and-metabolism-nordic-region-2/"
+    - name: "EASD Rising Star Symposium and EFSD Rising Star Fellowship"
+      funder: "EFSD"
+      type: Early investigator
+      amount: "€120,000 for four fellowships"
+      deadline: 2027-03-15
+      yearly: March            # used once the deadline above has passed
+      url: "https://www.europeandiabetesfoundation.org/programmes/programme-calls/easd-rising-star-symposium-and-efsd-rising-star-fellowship-programme/"
+    - name: "Albert Renold Travel Fellowships"
+      funder: "EFSD"
+      type: Travel
+      amount: "up to €10,000"
+      yearly: November
+      url: "https://www.europeandiabetesfoundation.org/programmes/current-funding-opportunities"
+    - name: "EMBO Postdoctoral Fellowships"
+      funder: "EMBO"
+      type: Postdoc
+      yearly: ["4th Friday of January", "2nd Friday of July"]
+      url: "https://www.embo.org/fellowships/postdoctoral-fellowships/"
+    - name: "Forskningslegater (research grants)"
+      funder: "Diabetesforeningen"
+      type: Early career
+      yearly: February
+      url: "https://diabetes.dk/media/ltdb4cry/diabetesforeningens-forskningslegater-2025-vejledning-vurderingskriterier-og-datoer.pdf"
+    - name: "Forskningsfond til Sundhedsforskning"
+      funder: "Region Hovedstaden"
+      type: Project
+      yearly: August
+      url: "https://www.regionh.dk/til-fagfolk/Forskning-og-innovation/finansiering-og-fonde/"
+    - name: "Legat til sygdomsforskning"
+      funder: "Direktør Michael Hermann Nielsens Mindelegat"
+      type: Project
+      yearly: "30 April"
+      url: "https://www.kk.dk/index%2ephp/borger/uddannelse/legater-til-uddannelse-og-sygdomsforskning/legat-til-sygdomsforskning"
+    - name: "Research year, PhD and clinical release stipends"
+      funder: "Fonden af 17-12-1981"
+      type: PhD
+      yearly: April
+      url: "http://www.fondenaf17121981.dk/"
+    - name: "Clinical research programme"
+      funder: "Alfred Benzon Fond"
+      type: Project
+      amount: "up to DKK 4.5 million"
+      yearly: June
+      url: "https://aalborguh.rn.dk/-/media/Hospitaler/AalborgUH/Forskning/FUI/FUPA/Nyheder/Alfred-Benzons-Klinisk-Forskningsprogram_opslag_2026.pdf"
+    - name: "The faculty's own foundations (incl. Fond for Kræftforskning)"
+      funder: "KU SUND"
+      type: Project
+      yearly: October
+      url: "https://healthsciences.ku.dk/education/grants/"
+    - name: "Medical research grants (2027 theme: biomarkers)"
+      funder: "Beckett-Fonden"
+      type: Project
+      rolling: true
+      relevant: true
+      url: "https://beckett-fonden.dk/vi-stoetter/"
+    - name: "Support for research"
+      funder: "Knud og Edith Eriksens Mindefond"
+      type: Project
+      rolling: true
+      url: "https://www.keemindefond.dk/"
+    # Deadlines not known yet; fill in "yearly" when you see a call, then remove the #:
+    # - name: "Forskningsfond"
+    #   funder: "Lægeforeningen"
+    #   type: Project
+    #   yearly: ?
+    #   url: "https://laeger.dk/"
+    # - name: "PhD introductory stipends"
+    #   funder: "Gangstedfonden"
+    #   type: PhD
+    #   yearly: ?
+    #   url: "http://www.gangstedfonden.dk/"
+
+  # The "Other funding opportunities" box (note: optional small text under the link)
+  links:
+    - {name: "Bispebjerg and Frederiksberg Hospital: internal research funds",
+       url: "https://intranet.regionh.dk/bfh/forskning/finansiering/Sider/forskningsmidler-stipendier-fonde-og-legater.aspx?rhKeywords=interne+forskningsmidler",
+       note: "Intranet: opens only on the Region H network"}
+    - {name: "Bispebjerg Hospital: foundations and deadlines",
+       url: "https://www.bispebjerghospital.dk/afdelinger-og-klinikker/center-for-translationel-forskning/sider/fonde-og-ans%C3%B8gningsfrister.aspx"}
+    - {name: DTU funding calendar, url: "https://www.inside.dtu.dk/en/research/funding-for-your-research/funding-calendar-and-categories/funding-calendar"}
+    - {name: "SDU Health: grant calendar", url: "https://sdunet.dk/da/enheder/institutter/ip/forskning/forskerstoette-sund"}
+    - {name: "KU SUND: the faculty's own foundations", url: "https://healthsciences.ku.dk/education/grants/"}
+

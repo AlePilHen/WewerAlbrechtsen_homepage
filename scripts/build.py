@@ -2007,6 +2007,344 @@ def write_event_report(path: pathlib.Path) -> None:
 
 
 # ====================================================================
+# Grants page: calls for funding, sorted by deadline
+# Sources: DTU's funding calendar, Bispebjerg Hospital's list of foundations,
+# and entries added by hand in config.yml (grants: entries:)
+# ====================================================================
+
+GRANT_REPORT: list[dict] = []
+
+# How a call's type is guessed from its name and description (a call can have several)
+GRANT_KINDS = [
+    ("phd", "PhD", re.compile(r"\bph\.?\s?d\b|\bdoctoral\b|forskeruddannelse", re.I)),
+    ("postdoc", "Postdoc", re.compile(r"post-?doc|postdoctoral", re.I)),
+    ("early", "Early investigator", re.compile(r"emerging investigator|starting grant|sapere aude|rising star|"
+                                               r"young investigator|early[- ]career|research leader|\bLF fellows\b", re.I)),
+    ("project", "Project", re.compile(r"\bprojects?\b|research grants?|forskningsprojekt|projektstøtte", re.I)),
+]
+KIND_LABELS = {key: label for key, label, _ in GRANT_KINDS}
+
+AMOUNT_RX = re.compile(
+    r"(?:(?:up to|max(?:imum)?\.?|maks\.?|op til)\s+)?"
+    r"(?:(?:DKK|EUR|€)\s?\d[\d.,]*(?:\s*[-–]\s*\d[\d.,]*)?(?:\s*(?:million|mio\.?))?"
+    r"|\d[\d.,]*(?:\s*[-–]\s*\d[\d.,]*)?\.?\s*(?:mio\.?\s*)?(?:kr\.?|DKK|EUR|€)(?![a-zæøå]))", re.I)
+FULL_MONTHS_RX = re.compile(r"\b(january|february|march|april|may|june|july|august|september|october|november|december|"
+                            r"januar|februar|marts|maj|juni|juli|oktober)\b", re.I)
+SEASONS = {"forår": "usually in spring", "sommer": "usually in summer", "efterår": "usually in autumn",
+           "vinter": "usually in winter", "hele året": "all year round", "løbende": "all year round"}
+
+
+def grant_kinds(text: str) -> list[str]:
+    return [key for key, _, rx in GRANT_KINDS if rx.search(text or "")]
+
+
+def kinds_label(kinds: list[str]) -> str:
+    return ", ".join(KIND_LABELS[k] for k in kinds) or "Grant"
+
+
+def grant_amount(text: str) -> str:
+    m = AMOUNT_RX.search(text or "")
+    return " ".join(m.group(0).split()).rstrip(".") if m else ""
+
+
+def next_month(month: int, today: dt.date) -> str:
+    """'YYYY-MM' of the next time this month comes round (this month counts)."""
+    year = today.year if month >= today.month else today.year + 1
+    return f"{year}-{month:02d}"
+
+
+def next_yearly(specs, today: dt.date) -> tuple[dt.date | None, str]:
+    """The next occurrence of a yearly deadline written in config.yml.
+    Accepts "15 March", "March" (month only) or "4th Friday of January"; a list means several
+    deadlines a year. Returns (exact date or None, 'YYYY-MM' for a month-only deadline)."""
+    best_date, best_month = None, ""
+    for spec in ([specs] if isinstance(specs, str) else specs or []):
+        spec = str(spec).strip()
+        nth = re.match(r"(\d)(?:st|nd|rd|th)?\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+(?:of|in)\s+(\w+)",
+                       spec, re.I)
+        candidates = []
+        if nth:
+            n, wd, mo = int(nth.group(1)), WEEKDAY_NUM[nth.group(2).lower()], MONTH_NUM.get(nth.group(3).lower())
+            for year in (today.year, today.year + 1):
+                if mo:
+                    first = dt.date(year, mo, 1)
+                    candidates.append(first + dt.timedelta(days=(wd - first.weekday()) % 7 + 7 * (n - 1)))
+        else:
+            found = find_dates(spec, default_year=today.year)
+            if found:
+                d = found[0]["start"]
+                candidates += [d, _mk(today.year + 1, d.month, d.day)]
+            elif spec.lower().rstrip(".") in MONTH_NUM:
+                month = next_month(MONTH_NUM[spec.lower().rstrip(".")], today)
+                best_month = min(best_month, month) if best_month else month
+        future = [d for d in candidates if d and d >= today]
+        if future and (best_date is None or min(future) < best_date):
+            best_date = min(future)
+    return best_date, best_month
+
+
+WEEKDAY_NUM = {d: i for i, d in enumerate(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"])}
+
+
+def new_grant(**kw) -> dict:
+    g = {"name": "", "funder": "", "kinds": [], "type": "", "amount": "", "deadline": "", "month": "",
+         "expected": False, "rolling": False, "when": "", "url": "", "source": "", "relevant": False, "_text": ""}
+    g.update(kw)
+    g["type"] = g["type"] or kinds_label(g["kinds"])
+    return g
+
+
+def grants_dtu(c: dict, today: dt.date) -> list[dict]:
+    """DTU's funding calendar: month headings, then one heading per call ("Funder – Call"),
+    a short description, "Deadline: 14 October" (or "Most likely in January") and a link."""
+    url = c.get("url", "https://www.inside.dtu.dk/en/research/funding-for-your-research/"
+                       "funding-calendar-and-categories/funding-calendar")
+    page, _ = fetch_page(url)
+    funders = keyword_regex(c.get("funders") or [])
+    exclude = keyword_regex(c.get("exclude_words") or [])
+    heads = list(re.finditer(r"<h([2-4])\b[^>]*>(.*?)</h\1>", page, re.S | re.I))
+    month_of_heading, out = None, []
+    for i, h in enumerate(heads):
+        title = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", h.group(2))).split())
+        mh = re.fullmatch(r"(january|february|march|april|may|june|july|august|september|october|november|december)"
+                          r"(?:\s+20\d\d)?", title, re.I)
+        if mh:
+            month_of_heading = MONTH_NUM[mh.group(1).lower()]
+            continue
+        if month_of_heading is None or not title:
+            continue
+        block = page[h.end(): heads[i + 1].start() if i + 1 < len(heads) else len(page)]
+        text = " ".join(html_text(block).split())
+        parts = re.split(r"\s+[–—-]\s+", title, maxsplit=1)
+        funder, name = (parts[0], parts[1]) if len(parts) == 2 else ("", title)
+        about = f"{title} {text[:400]}"
+        if funders and not funders.search(about):
+            GRANT_REPORT.append({"status": "left out", "reason": "funder not in grants: dtu: funders", "name": title})
+            continue
+        if exclude and (m := exclude.search(title)):
+            GRANT_REPORT.append({"status": "left out", "reason": f"exclude word '{m.group(0)}'", "name": title})
+            continue
+        # The deadline: "Deadline: 6 January at 14.00", else "Most likely in March", else the month heading
+        deadline, month, expected = None, "", False
+        seg = re.search(r"deadline[^:]{0,60}:\s*(.{0,80})", text, re.I)
+        found = find_dates(seg.group(1), default_year=today.year) if seg else []
+        if found:
+            deadline = found[0]["start"]
+            if not found[0]["has_year"] and deadline < today:
+                deadline = _mk(deadline.year + 1, deadline.month, deadline.day)
+        else:
+            likely = re.search(r"most likely in\s+([a-z]+)(?:\s+(20\d\d))?", text, re.I)
+            mo = MONTH_NUM.get(likely.group(1).lower()) if likely else month_of_heading
+            month = f"{likely.group(2)}-{mo:02d}" if likely and likely.group(2) else next_month(mo, today)
+            expected = True
+        if deadline and deadline < today:
+            continue
+        links = [u for u in re.findall(r'href="(https?://[^"]+)"', block) if "dtu.dk" not in u]
+        out.append(new_grant(name=name, funder=funder, kinds=grant_kinds(about), amount=grant_amount(text),
+                             deadline=deadline.isoformat() if deadline else "", month=month, expected=expected,
+                             url=html.unescape(links[0]) if links else url, source="DTU calendar", _text=about))
+    if not heads or month_of_heading is None:
+        raise RuntimeError("no month headings found: has DTU changed the page layout?")
+    return out
+
+
+def grants_hospital(c: dict, today: dt.date) -> list[dict]:
+    """Bispebjerg Hospital's list of foundations: season headings (Forår, Sommer...) with one bullet
+    per foundation: "<a>Name</a> - text with the deadline (15.03.2025, 'omkring maj', 'løbende')"."""
+    from urllib.parse import urljoin
+    url = c["url"]
+    page, final = fetch_page(url)
+    heads = [(h.start(), " ".join(html.unescape(re.sub(r"<[^>]+>", " ", h.group(1))).split()).lower())
+             for h in re.finditer(r"<h[1-4]\b[^>]*>(.*?)</h[1-4]>", page, re.S | re.I)]
+    seasons = [(pos, SEASONS[t]) for pos, t in heads if t in SEASONS]
+    if not seasons:
+        raise RuntimeError("no season headings (Forår, Sommer, Efterår, Vinter) found: has the page changed?")
+    content = page[seasons[0][0]:]
+    content = content[: m.start()] if (m := re.search(r"<footer\b", content, re.I)) else content
+    out = []
+    for li in re.finditer(r"<li\b[^>]*>(.*?)</li>", content, re.S | re.I):
+        a = re.search(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', li.group(1), re.S | re.I)
+        if not a:
+            continue
+        name = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", a.group(2))).split())
+        text = " ".join(html_text(li.group(1)).split())
+        rest = text[text.find(name) + len(name):].lstrip(" -–:") if name in text else text
+        if not name or len(rest) < 10:
+            continue
+        # The heading this bullet sits under (a season, "hele året", or another heading)
+        under = [t for pos, t in heads if pos <= seasons[0][0] + li.start()][-1]
+        season = SEASONS.get(under, "")
+        rest_d = re.sub(r"\b(\d{1,2})\.\s+(?=[a-zæøå])", r"\1 ", rest)     # "15. marts" -> "15 marts"
+        found = find_dates(rest_d, default_year=None)
+        deadline, month, expected, rolling = None, "", False, False
+        if found:
+            d = found[0]["start"]
+            if d >= today:
+                deadline = d
+            else:   # last year's date: expect the same day next time
+                deadline = _mk(today.year, d.month, d.day)
+                if deadline < today:
+                    deadline = _mk(today.year + 1, d.month, d.day)
+                expected = True
+        elif months := [MONTH_NUM[m.lower()] for m in FULL_MONTHS_RX.findall(rest)]:
+            month = min(next_month(mo, today) for mo in months)
+            expected = True
+        else:
+            rolling = True
+        out.append(new_grant(name=name, funder=name, kinds=grant_kinds(rest), type="" if grant_kinds(rest) else "Foundation",
+                             amount=grant_amount(rest), deadline=deadline.isoformat() if deadline else "", month=month,
+                             expected=expected, rolling=rolling, when=season if rolling else "",
+                             url=urljoin(final, html.unescape(a.group(1))), source="Bispebjerg list", _text=f"{name} {rest}"))
+    return out
+
+
+def grants_config(entries: list[dict], today: dt.date) -> list[dict]:
+    """Entries added by hand under grants: entries: in config.yml."""
+    out = []
+    for e in entries or []:
+        name = str(e.get("name") or "").strip()
+        if not name or not e.get("url"):
+            continue
+        deadline, month, expected = None, "", False
+        d = e.get("deadline")
+        d = d if isinstance(d, dt.date) else (_mk(*str(d).split("-")) if re.fullmatch(r"20\d\d-\d\d-\d\d", str(d or "")) else None)
+        if d and d >= today:
+            deadline = d
+        elif e.get("yearly"):
+            deadline, month = next_yearly(e["yearly"], today)
+            expected = not deadline
+        elif re.fullmatch(r"20\d\d-\d\d", str(e.get("month") or "")) and str(e["month"]) >= today.strftime("%Y-%m"):
+            month, expected = str(e["month"]), True
+        elif not e.get("rolling"):
+            GRANT_REPORT.append({"status": "left out", "reason": "deadline has passed (config)", "name": name})
+            continue
+        text = f"{name} {e.get('funder', '')} {e.get('type', '')}"
+        kinds = [k for k, label in KIND_LABELS.items() if label.lower() in str(e.get("type", "")).lower()] or grant_kinds(text)
+        out.append(new_grant(name=name, funder=str(e.get("funder") or ""), kinds=kinds, type=str(e.get("type") or ""),
+                             amount=str(e.get("amount") or ""), deadline=deadline.isoformat() if deadline else "",
+                             month=month, expected=expected, rolling=bool(e.get("rolling")) and not (deadline or month),
+                             url=str(e["url"]), source="added in config", relevant=e.get("relevant"), _text=text))
+    return out
+
+
+def _grant_key(name: str) -> str:
+    name = re.sub(r"\b20\d\d\b|\(.*?\)", " ", name.lower())
+    return " ".join(re.sub(r"[^a-zæøå0-9 ]", " ", name).split())
+
+
+def _grant_date(g: dict) -> dt.date | None:
+    d = g["deadline"] or (g["month"] + "-15" if g["month"] else "")
+    return _mk(*d.split("-")) if d else None
+
+
+def _same_call(a: dict, b: dict) -> bool:
+    """Same call from two sources: similar names, same funder (if both name one), deadlines close."""
+    ka, kb = _grant_key(a["name"]), _grant_key(b["name"])
+    if not ka or not kb:
+        return False
+    similar = ka == kb or (min(len(ka), len(kb)) > 12 and (ka in kb or kb in ka)) or SequenceMatcher(None, ka, kb).ratio() > 0.88
+    fa, fb = _grant_key(a["funder"]).split()[:1], _grant_key(b["funder"]).split()[:1]
+    da, db = _grant_date(a), _grant_date(b)
+    close = a["rolling"] or b["rolling"] or not da or not db or abs((da - db).days) <= 45
+    return similar and (not fa or not fb or fa == fb) and close
+
+
+def merge_grants(grants: list[dict]) -> list[dict]:
+    """The same call from two sources: keep the one with an exact date (config wins a tie)."""
+    kept: list[dict] = []
+    for g in grants:
+        twin = next((x for x in kept if _same_call(g, x)), None)
+        if not twin:
+            kept.append(g)
+            continue
+        better = g if (twin["expected"] and not g["expected"]) or (g["source"] == "added in config" and not g["expected"]) else twin
+        other = twin if better is g else g
+        better["relevant"] = better["relevant"] or other["relevant"]
+        kept[kept.index(twin)] = better
+        GRANT_REPORT.append({"status": "merged", "reason": f"same call in {other['source']}", "name": better["name"]})
+    return kept
+
+
+def fetch_grants(cfg: dict) -> dict:
+    gc = cfg.get("grants") or {}
+    src = gc.get("sources") or {}
+    today = TODAY
+    GRANT_REPORT.clear()
+    grants: list[dict] = []
+    failed: list[str] = []
+    for key, label, reader in [("dtu", "DTU funding calendar", grants_dtu), ("hospital", "Bispebjerg Hospital list", grants_hospital)]:
+        c = src.get(key)
+        if not c or c.get("enabled") is False:
+            continue
+        try:
+            found = reader(c, today)
+            ok(f"Grants · {label}", len(found), detail=plural(len(found), "call"))
+            grants += found
+        except Exception as e:
+            fail(f"Grants · {label}", e)
+            failed.append({"dtu": "DTU calendar", "hospital": "Bispebjerg list"}[key])
+    manual = grants_config(gc.get("entries"), today)
+    ok("Grants · config.yml", len(manual), detail=f"{len(manual)} {'entry' if len(manual) == 1 else 'entries'}")
+    grants += manual
+
+    # A source failed today: keep yesterday's calls from it (still in the future)
+    if failed:
+        site = str(cfg.get("site_url") or "").strip()
+        try:
+            prev = get(site.rstrip("/") + "/grants.json").json() if site else {}
+        except Exception:
+            prev = {}
+        old = [new_grant(**{k: v for k, v in g.items() if k != "type"}, type=g.get("type", ""))
+               for g in prev.get("grants", []) + prev.get("rolling", []) if g.get("source") in failed
+               and (g.get("rolling") or (g.get("deadline") or g.get("month", "") + "-31") >= today.isoformat())]
+        grants += old
+        if old:
+            log(f"        a source failed: kept {plural(len(old), 'call')} from the previously published list")
+
+    grants = merge_grants(grants)
+
+    # Especially relevant: funders, words or names from config.yml (an entry's own relevant: wins)
+    rel_funders = keyword_regex(gc.get("relevant_funders") or [])
+    rel_words = keyword_regex(gc.get("relevant_words") or [], stems=False)
+    rel_names = [str(n).lower() for n in gc.get("relevant_names") or []]
+    for g in grants:
+        if isinstance(g["relevant"], bool) and g["source"] == "added in config" and g["relevant"] is not None:
+            continue
+        g["relevant"] = bool(g["relevant"]) or bool(
+            (rel_funders and rel_funders.search(f"{g['funder']} {g['name']}"))
+            or (rel_words and rel_words.search(g["_text"]))
+            or any(n in g["name"].lower() for n in rel_names))
+
+    horizon = (today + dt.timedelta(days=int(gc.get("horizon_days", 400)))).isoformat()
+    dated = [g for g in grants if not g["rolling"] and (g["deadline"] or g["month"] + "-01") <= horizon]
+    dated.sort(key=lambda g: g["deadline"] or g["month"] + "-31")
+    rolling = sorted((g for g in grants if g["rolling"]), key=lambda g: g["name"].lower())
+    for g in dated + rolling:
+        GRANT_REPORT.append({"status": "shown", "reason": g["source"] + (" · relevant" if g["relevant"] else ""),
+                             "name": f"{g['deadline'] or g['month'] or g['when']}  {g['name']}"})
+        g.pop("_text", None)
+    log(f"        {plural(len(dated), 'call')} with a deadline, {len(rolling)} without one, "
+        f"{sum(g['relevant'] for g in dated + rolling)} especially relevant")
+    return {"generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"),
+            "grants": dated, "rolling": rolling,
+            "closing_soon_days": int(gc.get("closing_soon_days", 14)),
+            "links": [{"name": l["name"], "url": l["url"], "note": l.get("note", "")}
+                      for l in gc.get("links") or [] if l.get("name") and l.get("url")]}
+
+
+def write_grant_report(path: pathlib.Path) -> None:
+    lines = [f"Grants page - report, built {dt.datetime.now().strftime('%Y-%m-%d %H:%M')}",
+             "Every call the build considered, and whether it was shown. Tune grants: in config.yml.", ""]
+    for status in ("shown", "merged", "left out"):
+        rows = [r for r in GRANT_REPORT if r["status"] == status]
+        if rows:
+            lines.append(f"=== {status.upper()} ({len(rows)}) ===")
+            lines += [f"  {short(r['name'], 90)}   [{r['reason']}]" for r in rows]
+            lines.append("")
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
+# ====================================================================
 # Render
 # ====================================================================
 
@@ -2033,16 +2371,6 @@ def as_page(body: str) -> str:
             '</head>\n<body>\n' + body + "\n</body>\n</html>\n")
 
 
-def grant_links(cfg: dict) -> list[dict]:
-    """Funders shown on the Grants page: "grants: links:" in config.yml, or else the quick links
-    whose note mentions funding."""
-    links = (cfg.get("grants") or {}).get("links")
-    if links is None:
-        links = [item for grp in cfg.get("links", []) for item in grp.get("items", [])
-                 if "funding" in str(item.get("note", "")).lower()]
-    return [{"name": item["name"], "url": item["url"]} for item in links if item.get("name") and item.get("url")]
-
-
 def render(data: dict, out_dir: pathlib.Path, fragment: pathlib.Path | None,
            publications: dict | None, grants: dict) -> None:
     """Write the three pages (dashboard, publications, grants), each with the shared header."""
@@ -2067,6 +2395,7 @@ def render(data: dict, out_dir: pathlib.Path, fragment: pathlib.Path | None,
         (out_dir / "publications.json").write_text(json.dumps(publications, ensure_ascii=False, indent=1), encoding="utf-8")
 
     write("grants.html", fill_template("grants.html", "/*__GRANTS__*/null", grants, group, "grants"))
+    (out_dir / "grants.json").write_text(json.dumps(grants, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def rel(p: pathlib.Path) -> str:
@@ -2104,9 +2433,13 @@ def main() -> int:
         step(1, n, "Example data")
         data = {**base, **json.loads(args.sample.read_text(encoding="utf-8")), "sample": True}
         publications = data.pop("publications", None)
+        grants = data.pop("grants", None) or {"grants": [], "rolling": []}
+        grants.setdefault("closing_soon_days", int((cfg.get("grants") or {}).get("closing_soon_days", 14)))
+        grants["links"] = [{"name": l["name"], "url": l["url"], "note": l.get("note", "")}
+                           for l in (cfg.get("grants") or {}).get("links") or [] if l.get("name") and l.get("url")]
         log(f"    ok  read {rel(args.sample)} (nothing is fetched from the internet)")
     else:
-        n = 6
+        n = 7
         step(1, n, "New papers (Europe PMC)")
         papers = fetch_papers(cfg)
         step(2, n, "News feeds")
@@ -2129,11 +2462,12 @@ def main() -> int:
         }
         step(5, n, "Coming up (courses, events and conferences)")
         events = fetch_events(cfg)
+        step(6, n, "Grants (DTU calendar, Bispebjerg list, config.yml)")
+        grants = fetch_grants(cfg)
         data = {**base, "paper_widgets": papers, "news": news, "group_pubs": group, "daily": daily,
                 "events": events, "status": STATUS}
 
     step(n, n, "Writing the pages")
-    grants = {"links": grant_links(cfg)}
     render(data, args.out, args.fragment, publications, grants)
     log(f"    ok  {rel(args.out / 'index.html')} (dashboard)")
     if publications:
@@ -2141,7 +2475,11 @@ def main() -> int:
             f"({plural(len(publications['papers']), 'paper')})")
     else:
         log(f"    ok  {rel(args.out / 'publications.html')} (no publications yet: add ORCIDs under group: in config.yml)")
-    log(f"    ok  {rel(args.out / 'grants.html')} (placeholder, {plural(len(grants['links']), 'funder link')})")
+    log(f"    ok  {rel(args.out / 'grants.html')} and grants.json "
+        f"({plural(len(grants['grants']), 'call')}, {len(grants['rolling'])} without a deadline)")
+    if GRANT_REPORT:
+        write_grant_report(args.out / "grants_report.txt")
+        log(f"    ok  {rel(args.out / 'grants_report.txt')} (calls shown and left out, and why)")
     if PUB_REPORT:
         write_pub_report(args.out / "publications_report.txt")
         log(f"    ok  {rel(args.out / 'publications_report.txt')} (group papers left out, and why)")

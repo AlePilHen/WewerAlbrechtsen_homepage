@@ -39,7 +39,10 @@ The page's own JavaScript then draws everything from that embedded data when som
 │                        Cluster, DDEA,     │
 │                        TeSS, conference   │
 │                        websites           │
-│ 6  Write the pages                        │
+│ 6  Grants ............ DTU calendar,      │
+│                        Bispebjerg list,   │
+│                        config.yml         │
+│ 7  Write the pages                        │
 └───────────────────────────────────────────┘            │
                                                          ▼
                                                    GitHub Pages
@@ -54,7 +57,7 @@ The page's own JavaScript then draws everything from that embedded data when som
 | `template/header.html` | The header shared by all pages: date, group name, page tabs, search. Put into each page where it says `<!--__HEADER__-->` |
 | `template/index.html` | The dashboard design (HTML, CSS and JavaScript). Contains the placeholder `/*__DATA__*/null` where the data goes |
 | `template/publications.html` | The publications page design. Contains the placeholder `/*__PUBS__*/null` |
-| `template/grants.html` | The grants page design (a placeholder for now). Contains the placeholder `/*__GRANTS__*/null` |
+| `template/grants.html` | The grants page design. Contains the placeholder `/*__GRANTS__*/null` |
 | `sample_data.json` | Saved example data, used with `--sample` to build the page without internet |
 | `.github/workflows/build.yml` | Tells GitHub when to run the build (daily, on every change, or by hand) and publishes `site/` |
 | `site/` | The output. Created by the build; not stored in the repository |
@@ -251,7 +254,7 @@ What happens:
 13. **Papers per year** counts the papers by year, for the last eight years.
 
 The full list goes to `site/publications.json` and is embedded in `site/publications.html`
-(see step 6). Every paper that was found but left out (by the start date, the last-author rule
+(see step 7). Every paper that was found but left out (by the start date, the last-author rule
 or `exclude_papers`) is listed with its last author in `site/publications_report.txt`
 (`PUB_REPORT`, `write_pub_report`). It also lists the papers kept through `include_papers`,
 and any DOI in `include_papers` that the search didn't find.
@@ -370,7 +373,42 @@ The page works out the registration label itself ("Apply by 15 Nov", "Deadline i
 "Deadline passed 2 days ago"), using the viewer's date. That way the label is correct over a
 weekend, when the page isn't rebuilt.
 
-### Step 6: Writing the pages (`render`, `fill_template`, `page_header`)
+### Step 6: Grants (`fetch_grants`)
+
+Collects calls for funding for the Grants page from three places:
+
+1. **DTU's funding calendar** (`grants_dtu`). One web page with a heading per month and, under
+   it, one heading per call ("Funder – Call name"), a short description, "Deadline: 14 October"
+   (or "Most likely in January") and a link to the funder. Only calls from the funders listed
+   under `grants: sources: dtu: funders` are kept, and calls with one of the `exclude_words` in
+   their name (large, collaborative or off-topic calls) are left out. A deadline without a year
+   gets the next year it can be; "Most likely in …" becomes an *expected* month.
+2. **Bispebjerg Hospital's list of foundations** (`grants_hospital`). Season headings (Forår,
+   Sommer, …) with one bullet per foundation: a link, then free text. An exact date in the text
+   is used if it is still to come; last year's date moves to the same day this year or next and is
+   marked *expected*; month names ("omkring maj", "marts og august") give the next such month,
+   *expected*; no date at all puts the foundation under "No fixed deadline".
+3. **`config.yml`** (`grants_config`, `next_yearly`). Entries added by hand with an exact
+   `deadline`, a `yearly` date ("30 April", "March" or "4th Friday of January"), an expected
+   `month`, or `rolling: true`. An entry with both `deadline` and `yearly` uses the deadline until
+   it has passed, then the yearly date.
+
+Then:
+- **Duplicates** (`merge_grants`): the same call from two sources (similar names, same funder,
+  deadlines within 45 days) is kept once, preferring an exact date, and an entry from the config.
+- **Especially relevant**: the funder is in `relevant_funders`, or a word from `relevant_words`
+  appears in the call's name or description, or (part of) its name is in `relevant_names`. An
+  entry from the config with `relevant: true` or `false` decides for itself.
+- **Type** (`grant_kinds`): PhD, Postdoc, Early investigator or Project, guessed from the name
+  and description (an entry from the config can set `type`).
+- **If a source fails**, yesterday's calls from it are kept (read from `grants.json` at `site_url`).
+
+The page itself (`template/grants.html`) hides calls whose deadline has passed and marks those
+closer than `closing_soon_days` as "Closing soon", using the viewer's own date, so both stay
+right between builds. Everything considered, and why it was shown or left out, goes to
+`site/grants_report.txt`.
+
+### Step 7: Writing the pages (`render`, `fill_template`, `page_header`)
 
 1. Reads `template/index.html` and puts the shared header in place of `<!--__HEADER__-->`
    (**`page_header()`**: reads `template/header.html`, fills in the group's name and
@@ -386,9 +424,9 @@ weekend, when the page isn't rebuilt.
    always works. With them, the dashboard also shows an "All publications →" link under
    "Latest publication".
 6. Does the same for `template/grants.html` (placeholder `/*__GRANTS__*/null`) and writes
-   `site/grants.html`. Its funder links come from `grants: links:` in `config.yml`, or, if
-   that section is missing, from the quick links whose note says "funding" (`grant_links()`).
-7. Writes `site/publications_report.txt` (see step 3) and `site/events_report.txt` (see step 5).
+   `site/grants.html` and `site/grants.json` (see step 6).
+7. Writes `site/publications_report.txt` (step 3), `site/events_report.txt` (step 5) and
+   `site/grants_report.txt` (step 6).
 
 #### The shared header
 

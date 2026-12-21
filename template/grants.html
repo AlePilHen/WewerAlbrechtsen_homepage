@@ -4,8 +4,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-/* Grants page: for now a placeholder ("Coming soon") with links to funders' own pages.
-   Same colours and fonts as the dashboard; ochre marks funding. */
+/* Grants page: calls for funding sorted by deadline, grouped by month, with two flags:
+   "Especially relevant" (teal, like the group column) and "Closing soon" (ochre, like the calendar's
+   urgent deadlines). Same colours and fonts as the dashboard. */
 :root {
   --bg: #eceff3; --surface: #ffffff; --surface-2: #f4f6f9; --fg: #1a2330; --muted: #5c6a7b; --line: #dbe1e8;
   --blue: #2c5aa8; --blue-soft: #e3ebf8; --teal: #1d6b67; --teal-soft: #dcefec; --ochre: #94650f; --ochre-soft: #f5ebd6;
@@ -40,41 +41,171 @@ a:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-o
 
 /* The header (title, page tabs, search) is shared by all pages: see template/header.html */
 
-/* Page content */
-.content { max-width: 760px; display: flex; flex-direction: column; gap: 8px; }
+/* Layout: the list (left) and a side panel (right); one column on phones */
+.body { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.content { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+aside { flex: 1 1 300px; max-width: 100%; display: flex; flex-direction: column; gap: 14px; }
 .kicker { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--ochre); }
 .page-title { font-family: var(--font-display); font-weight: 700; font-size: 24px; line-height: 1.15; margin: 0; letter-spacing: -.01em; padding-bottom: 6px; border-bottom: 2px solid var(--fg); }
-.soon { background: var(--ochre-soft); border-radius: var(--radius); padding: 18px 20px; margin-top: 6px; display: flex; flex-direction: column; gap: 12px; }
-.soon h3 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin: 0; }
-.soon p { margin: 0; max-width: 60ch; }
-.funders { display: flex; flex-wrap: wrap; gap: 8px; }
-.funders a { font-size: 13.5px; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); white-space: nowrap; }
-.funders a:hover { border-color: var(--ochre); }
+.intro { color: var(--muted); font-size: 13.5px; margin-top: 6px; }
+
+/* Filter buttons */
+.filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: inherit; font-size: 13px; padding: 4px 12px; min-height: 32px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
+.chip[aria-pressed="true"] { border-color: var(--ochre); background: var(--ochre-soft); color: var(--fg); font-weight: 600; }
+
+/* Months and calls */
+.month { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 0 0; padding-bottom: 4px; border-bottom: 2px solid var(--fg); font-family: var(--font-display); font-weight: 700; font-size: 18px; }
+.month span { font-family: var(--font-mono); font-size: 11px; font-weight: 400; color: var(--muted); }
+.calls { list-style: none; margin: 0; padding: 0; }
+.call { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); align-items: start; }
+.date { font-family: var(--font-mono); text-align: center; border-radius: 4px; padding: 5px 0 6px; line-height: 1.05; background: var(--surface); border: 1px solid var(--line); }
+.date b { display: block; font-size: 19px; font-weight: 500; }
+.date small { display: block; font-size: 10.5px; letter-spacing: .06em; padding-top: 2px; }
+.date.soon { background: var(--ochre-soft); color: var(--ochre); border-color: var(--ochre); }
+.date.expected { background: transparent; border-style: dashed; color: var(--muted); }
+.date.expected b { font-size: 13px; padding-top: 3px; }
+.call .name { font-weight: 600; font-size: 15.5px; line-height: 1.3; }
+.call .name:hover { color: var(--ochre); text-decoration: underline; }
+.call .meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 5px; }
+.pill { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; line-height: 1.3; padding: 1px 9px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
+.pill.relevant { background: var(--teal-soft); color: var(--teal); }
+.pill.soon { background: var(--ochre-soft); color: var(--ochre); border-color: var(--ochre); font-weight: 600; }
+.pill.expected { border-color: var(--line); color: var(--muted); }
+.source { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+details.rolling { margin-top: 14px; }
+details.rolling summary { cursor: pointer; font-family: var(--font-display); font-weight: 700; font-size: 18px; padding-bottom: 4px; border-bottom: 2px solid var(--fg); }
+.empty { color: var(--muted); }
+
+/* Side panel */
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+.box h3 { font-family: var(--font-display); font-weight: 700; font-size: 16px; margin: 0; }
+.box p { margin: 0; color: var(--muted); }
+.box .sep { border-top: 1px solid var(--line); padding-top: 10px; }
+.box a:hover { color: var(--ochre); }
+.box .note { display: block; font-size: 12px; color: var(--muted); }
+footer { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); padding-top: 6px; }
+@media (prefers-reduced-motion: no-preference) { .chip { transition: color .15s, border-color .15s, background-color .15s; } }
 </style>
 
 <div class="wrap">
   <!--__HEADER__-->
 
-  <main class="content">
-    <div class="kicker">Funding</div>
-    <h2 class="page-title">Grants to apply for</h2>
-    <section class="soon" aria-label="Coming soon">
-      <h3>Coming soon</h3>
-      <p id="soon-text">This page will list open calls and upcoming deadlines that are relevant to the group.</p>
-      <div class="funders" id="funders"></div>
-    </section>
-  </main>
+  <div class="body">
+    <main class="content">
+      <div>
+        <div class="kicker">Funding</div>
+        <h2 class="page-title">Grants to apply for</h2>
+        <div class="intro" id="intro"></div>
+      </div>
+      <div class="filters" id="filters" role="group" aria-label="Show"></div>
+      <div id="list"></div>
+      <details class="rolling" id="rolling-box" hidden>
+        <summary id="rolling-title"></summary>
+        <ul class="calls" id="rolling"></ul>
+      </details>
+      <footer id="footer"></footer>
+    </main>
+
+    <aside>
+      <div class="box">
+        <h3>About this list</h3>
+        <div><span class="pill relevant"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z"/></svg>Especially relevant</span></div>
+        <p>Diabetes, endocrinology, metabolism or biomarkers. Set by funder, keyword or by hand in the dashboard's config.</p>
+        <div><span class="pill soon">Closing soon</span></div>
+        <p id="soon-help">The deadline is less than two weeks away.</p>
+        <p class="sep">Deadlines come from DTU's funding calendar, Bispebjerg Hospital's list of foundations and entries added by hand. Dates marked "expected" are based on earlier years. A call disappears once its deadline has passed. Always check the funder's page before applying.</p>
+      </div>
+      <div class="box" id="links-box" hidden>
+        <h3>Other funding opportunities</h3>
+        <div id="links" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+    </aside>
+  </div>
 </div>
 
 <script>
 const GRANTS = /*__GRANTS__*/null;
 
-/* Links to funders' own pages (from "grants: links:" in config.yml) */
+const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const funders = (GRANTS && GRANTS.links) || [];
-if (funders.length) {
-  document.getElementById("soon-text").textContent += " Until then, the funders' own pages:";
-  document.getElementById("funders").innerHTML = funders
-    .map((f) => `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name)} ↗</a>`).join("");
+const STAR = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z"/></svg>';
+const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const today = new Date(); today.setHours(0, 0, 0, 0);
+const soonDays = (GRANTS && GRANTS.closing_soon_days) || 14;
+const FILTERS = [["all", "All"], ["relevant", "Especially relevant"], ["phd", "PhD"], ["postdoc", "Postdoc"], ["project", "Project"], ["early", "Early investigator"]];
+let filter = "all";
+
+/* Dates: an exact deadline ("2027-01-12") or an expected month ("2027-02") */
+const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d || 1); };
+const lastDay = (s) => { const [y, m] = s.split("-").map(Number); return new Date(y, m, 0); };
+const daysUntil = (g) => Math.round(((g.deadline ? parse(g.deadline) : lastDay(g.month)) - today) / 86400000);
+const isSoon = (g) => !!g.deadline && !g.expected && daysUntil(g) < soonDays;
+const keep = (g) => filter === "all" || (filter === "relevant" ? g.relevant : (g.kinds || []).includes(filter));
+
+function tags(g) {
+  return [
+    g.relevant ? `<span class="pill relevant">${STAR}Especially relevant</span>` : "",
+    isSoon(g) ? '<span class="pill soon">Closing soon</span>' : "",
+    g.expected ? '<span class="pill expected">Expected date, not yet announced</span>' : "",
+    g.when ? `<span class="pill expected">${esc(g.when)}</span>` : "",
+    `<span class="source">${esc(g.source)}</span>`,
+  ].join("");
+}
+
+function callHtml(g, withDate = true) {
+  let date = "";
+  if (withDate) {
+    const d = g.deadline ? parse(g.deadline) : parse(g.month);
+    date = g.deadline
+      ? `<div class="date${isSoon(g) ? " soon" : g.expected ? " expected" : ""}"><b>${d.getDate()}</b><small>${MON[d.getMonth()]}</small></div>`
+      : `<div class="date expected"><b>${MON[d.getMonth()]}</b><small>exp.</small></div>`;
+  }
+  const meta = [g.funder && g.funder !== g.name ? g.funder : "", g.type, g.amount].filter(Boolean).map(esc).join(" · ");
+  return `<li class="call"${withDate ? "" : ' style="grid-template-columns:minmax(0,1fr)"'}>${date}<div>
+    <a class="name" href="${esc(g.url)}" target="_blank" rel="noopener">${esc(g.name)} ↗</a>
+    ${meta ? `<div class="meta">${meta}</div>` : ""}<div class="tags">${tags(g)}</div></div></li>`;
+}
+
+function draw() {
+  const open = (GRANTS.grants || []).filter((g) => daysUntil(g) >= 0);
+  const shown = open.filter(keep);
+  // Group by month of the deadline
+  let html = "", label = null, group = [];
+  const flush = () => { if (group.length) html += `<h3 class="month">${label}<span>${group.length} call${group.length === 1 ? "" : "s"}</span></h3><ul class="calls">${group.map((g) => callHtml(g)).join("")}</ul>`; group = []; };
+  for (const g of shown) {
+    const d = g.deadline ? parse(g.deadline) : parse(g.month);
+    const l = `${MONTH[d.getMonth()]} ${d.getFullYear()}`;
+    if (l !== label) { flush(); label = l; }
+    group.push(g);
+  }
+  flush();
+  $("list").innerHTML = html || '<p class="empty">No calls match this filter.</p>';
+
+  const rolling = (GRANTS.rolling || []).filter(keep);
+  $("rolling-box").hidden = !rolling.length;
+  $("rolling-title").textContent = `No fixed deadline (${rolling.length})`;
+  $("rolling").innerHTML = rolling.map((g) => callHtml(g, false)).join("");
+
+  $("intro").textContent = `${open.length} open or upcoming call${open.length === 1 ? "" : "s"} · ` +
+    `${open.filter(isSoon).length} closing within ${soonDays === 14 ? "two weeks" : soonDays + " days"} · ` +
+    `${open.filter((g) => g.relevant).length} especially relevant. Sorted by deadline.`;
+  $("filters").innerHTML = FILTERS.map(([key, text]) =>
+    `<button type="button" class="chip" data-f="${key}" aria-pressed="${filter === key}">${text}</button>`).join("");
+}
+
+if (GRANTS) {
+  if (soonDays !== 14) $("soon-help").textContent = `The deadline is less than ${soonDays} days away.`;
+  $("filters").addEventListener("click", (e) => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; draw(); } });
+  const links = GRANTS.links || [];
+  $("links-box").hidden = !links.length;
+  $("links").innerHTML = links.map((l) => `<div><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)} ↗</a>` +
+    (l.note ? `<span class="note">${esc(l.note)}</span>` : "") + "</div>").join("");
+  if (GRANTS.generated) $("footer").textContent = `Updated ${new Date(GRANTS.generated).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}`;
+  draw();
+} else {
+  $("list").innerHTML = '<p class="empty">No grants data yet. Add sources or entries under grants: in config.yml and rebuild.</p>';
 }
 </script>

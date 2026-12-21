@@ -127,7 +127,7 @@ Everything is in `config.yml`:
 | How far back to look for papers | `window_days:` (overall, or per tab) |
 | News feeds | `news:` (any RSS or Atom feed) |
 | Quick links | `links:` |
-| Funders linked from the Grants page | `grants:` |
+| Grants page: sources, "especially relevant" words, calls added by hand, links | `grants:` |
 | Group members, sections and papers to leave out | `group:` |
 | Calendar ("Coming up"): sources, keywords, conferences, time windows | `events:` |
 | Turn off a daily box | `daily:` (remove the line or set it to `false`) |
@@ -145,6 +145,30 @@ Design changes (colours, layout) go in `template/index.html` (dashboard),
 `template/publications.html` (publications page) and `template/grants.html` (grants page).
 The header that all three share (group name, date, page tabs, search) is in
 `template/header.html`.
+
+### Add a grant by hand (e.g. from a KU email)
+
+Open `config.yml`, find `grants:` → `entries:`, and add an entry like this (the spaces at the
+start of each line matter):
+
+```yaml
+    - name: "SUND Collaborates 2027"
+      funder: "University of Copenhagen"
+      type: Project                 # PhD, Postdoc, Project or Early investigator
+      deadline: 2027-10-01          # or yearly: "1 October" / yearly: October / rolling: true
+      relevant: true                # optional: the "Especially relevant" tag
+      url: "https://healthsciences.ku.dk/research/sund_collaborates/"
+```
+
+Commit, and the call appears on the Grants page after the next build. It disappears by itself
+once the deadline has passed (a `yearly:` entry instead moves on to next year's date). Use
+quotation marks around names that contain a comma or a colon. The page is public, so add only the
+name, deadline and a public link, never the text of an internal email.
+
+**Tuning the list.** `grants_report.txt` next to the page lists every call from the DTU calendar
+and the hospital list, and why it was shown or left out. To hide a kind of call, add a word from
+its name to `exclude_words`; to tag more calls as especially relevant, add words to
+`relevant_words` or (part of) a call's name to `relevant_names`.
 
 ## 5. Check that it keeps working
 
@@ -197,15 +221,15 @@ Then open `site/index.html` in your browser (in Git Bash: `start site/index.html
 While it runs, the script prints what it is doing, step by step:
 
 ```
-[1/6] New papers (Europe PMC)
+[1/7] New papers (Europe PMC)
   Biomarkers & proteomics
     ok  Plasma proteomics                   23 papers (21 days, all journals)
     ...
-[3/6] Group publications (OpenAlex + PubMed)
+[3/7] Group publications (OpenAlex + PubMed)
     ..  searching OpenAlex for 6 ORCIDs
     ok  OpenAlex                            214 papers (articles, reviews, JoVE; 31 other works left out)
     ...
-[4/6] Daily boxes
+[4/7] Daily boxes
     ok  Protein Spotlight                   Fuel
 ...
 Done in 48 s. All sources updated.
