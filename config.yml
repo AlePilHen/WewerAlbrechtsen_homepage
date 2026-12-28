@@ -264,6 +264,9 @@ events:
   # Conferences: list each series once. Use {year} where the address contains the year;
   # otherwise give a page that always lists the next meeting(s).
   # one_day: true  -> for meetings that last a single day.
+  # If the dates can't be read from the page, write them in: start: 2027-04-16 (and end: for
+  # meetings longer than a day; optional deadline: 2027-01-10 and deadline_label: Abstracts).
+  # Then the page is not read; update the dates when the next meeting is announced.
   conferences:
     - {name: EASD Annual Meeting, url: "https://www.easd.org/annual-meeting/easd-{year}/"}
     - {name: EASL Congress, url: "https://easl.eu/event/easl-congress-{year}/"}
@@ -275,6 +278,9 @@ events:
     - {name: ASMS Conference, url: "https://www.asms.org/conferences/annual-conference/future-annual-conferences"}
     - {name: DAPSOC Symposium, url: "https://dapsoc.org/events/", one_day: true}
     - {name: Metabolism Day (KU), url: "https://healthsciences.ku.dk/calender/calender-{year}/metabolism-day-{year}/", one_day: true}
+    - {name: ISMB Conference, url: "https://www.iscb.org/ismbeccb{year}/home"}
+    - {name: Health Complexity Conference, url: "https://www.healthcomplex.dk/engagement/health-complexity-conference",
+       start: 2027-04-16, deadline: 2027-01-10, deadline_label: Abstracts}
 
 
 
@@ -417,6 +423,37 @@ grants:
       type: Project
       rolling: true
       url: "https://www.keemindefond.dk/"
+    # DARA (Danish Advanced Research Academy, funded by the Novo Nordisk Foundation):
+    # PhD fellowships for applicants who have not started their PhD. One call each winter.
+    - name: "DARA PhD Fellowships: Open Fellowship"
+      funder: "Danish Advanced Research Academy (DARA)"
+      type: PhD
+      amount: "up to DKK 2,157,000 (18 fellowships)"
+      deadline: 2027-02-10
+      yearly: February
+      url: "https://www.daracademy.dk/fellowship/open-call-text-winter-2026-27"
+    - name: "DARA PhD Fellowships: Cardiovascular Research (incl. cardiometabolic disease)"
+      funder: "Danish Advanced Research Academy (DARA)"
+      type: PhD
+      amount: "up to DKK 2,157,000 (9 fellowships)"
+      deadline: 2027-02-10
+      yearly: February
+      relevant: true
+      url: "https://www.daracademy.dk/fellowship/open-call-text-winter-2026-27"
+    - name: "DARA PhD Fellowships: Data Science"
+      funder: "Danish Advanced Research Academy (DARA)"
+      type: PhD
+      amount: "up to DKK 2,157,000 (9 fellowships)"
+      deadline: 2027-02-10
+      yearly: February
+      url: "https://www.daracademy.dk/fellowship/open-call-text-winter-2026-27"
+    - name: "DARA PhD Fellowships: Nutrition"
+      funder: "Danish Advanced Research Academy (DARA)"
+      type: PhD
+      amount: "up to DKK 2,157,000 (4 fellowships)"
+      deadline: 2027-02-10
+      yearly: February
+      url: "https://www.daracademy.dk/fellowship/open-call-text-winter-2026-27"
     # Deadlines not known yet; fill in "yearly" when you see a call, then remove the #:
     # - name: "Forskningsfond"
     #   funder: "Lægeforeningen"
