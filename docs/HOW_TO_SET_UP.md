@@ -198,7 +198,9 @@ its name to `exclude_words`; to tag more calls as especially relevant, add words
 - **Coming up** reads DDSA's events API, ELIXIR TeSS's search API, and the event pages of the NNF
   Science Cluster, DDEA and the conference websites in `config.yml`. Pages are only read if the
   site's robots.txt allows it. Conference dates are read from the societies' own pages each day,
-  so you only add a conference once; if a society moves its pages, the build says so.
+  so you only add a conference once; if a society moves its pages, the build says so. If the
+  dates can't be read from a page, write them in the conference's line in `config.yml`, e.g.
+  `start: 2027-04-16, deadline: 2027-01-10, deadline_label: Abstracts` (see the comments there).
 - **Relevance** is keyword-based. It catches most relevant papers but not all, and lets
   some noise through.
 

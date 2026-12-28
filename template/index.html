@@ -327,7 +327,9 @@ function comingUp() {
   const grace = ev.hide_days_after_deadline ?? 7, urgentDays = ev.urgent_days ?? 14, show = ev.show || 6;
   const noDeadlineDays = ev.hide_days_before_start_without_deadline ?? 10;
   /* The same rules as the build, applied again with today's date (the page may be a few days old) */
-  const items = (ev.items || []).filter((e) =>
+  // A conference stays after its abstract/sign-up deadline has passed; only the deadline is hidden
+  const items = (ev.items || []).map((e) => e.kind === "conference" && e.deadline && daysUntil(e.deadline) < 0
+    ? { ...e, deadline: "", deadline_label: "" } : e).filter((e) =>
     daysUntil(e.end || e.start) >= 0
     && e.reg !== "closed"
     && !(e.deadline && daysUntil(e.deadline) < -grace)

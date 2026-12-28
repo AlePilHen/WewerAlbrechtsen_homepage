@@ -325,6 +325,11 @@ title, link, start and end date, time, place, online yes/no, source, kind
 Only date ranges of at most 7 days count as meetings (`max_days`), which filters out things like
 "abstract submission opens …" or a mistyped range. `one_day: true` allows single-day meetings.
 
+**Dates written in by hand.** If a conference's dates can't be read from its page, give them in
+`config.yml`: `start:` (and `end:` for meetings longer than a day), optionally `deadline:` and
+`deadline_label:` (e.g. `Abstracts`). The page is then not read at all. Once the end date has
+passed, the build's status line asks you to update the dates.
+
 **Reading dates from text** (`find_dates`). Pages write dates in many ways. `normalise_for_dates()`
 first removes weekday names and commas, turns every kind of dash and the word "to" into "-",
 and removes ordinal endings ("1st"). `DATE_PATTERNS` then matches, from most to least specific:
@@ -358,7 +363,9 @@ through an API are only fetched if the site's robots.txt allows automated readin
    - events that have ended;
    - events matching the `hide` list in `config.yml`;
    - events whose registration is closed;
-   - events whose deadline passed more than `hide_days_after_deadline` (7) days ago;
+   - courses and events (not conferences) whose deadline passed more than
+     `hide_days_after_deadline` (7) days ago. A conference stays until it ends; once its
+     abstract or sign-up deadline has passed, only the deadline is no longer shown;
    - conferences more than `conference_window_days` (365) ahead;
    - courses and events more than `window_days` (120) ahead, **unless** their deadline falls
      within those 120 days (so a course next spring shows while you can still apply);

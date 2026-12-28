@@ -1808,12 +1808,39 @@ def _outside_deadlines(text: str, dates: list[dict]) -> list[dict]:
     return [d for d in dates if not any(a <= d["pos"] < b for a, b in spans)]
 
 
+def _config_date(value) -> dt.date:
+    """A date from config.yml: YAML reads 2027-04-16 as a date already; also accept it as text."""
+    if isinstance(value, dt.date):
+        return value
+    return dt.date.fromisoformat(str(value).strip())
+
+
 def ev_conferences(series: list[dict], horizon: dt.date) -> list[dict]:
     out = []
     for c in series:
         name, url, one_day = c["name"], c["url"], bool(c.get("one_day"))
         max_days = int(c.get("max_days", 7))
         label = short(name, 34)
+        # Dates written in config.yml (start:, optional end:, deadline:, deadline_label:):
+        # used as they are, without reading the page
+        if c.get("start"):
+            try:
+                start = _config_date(c["start"])
+                end = _config_date(c.get("end") or c["start"])
+                deadline = _config_date(c["deadline"]) if c.get("deadline") else None
+                if end < TODAY:
+                    fail(f"Conference · {name}", "the dates in config.yml have passed (update start:/end:)", label)
+                    continue
+                title = name if str(start.year) in name else f"{name} {start.year}"
+                out.append(new_event(title=title, url=url.replace("{year}", str(start.year)),
+                                     start=start.isoformat(), end=end.isoformat(), source="Conference", kind="conference",
+                                     deadline=deadline.isoformat() if deadline else "",
+                                     deadline_label=str(c.get("deadline_label") or ("Sign-up" if deadline else ""))))
+                rng = start.strftime("%d %b %Y") if start == end else f"{start.strftime('%d %b')}–{end.strftime('%d %b %Y')}"
+                ok(f"Conference · {name}", 1, label, rng + " (dates from config.yml)")
+            except (ValueError, TypeError) as e:
+                fail(f"Conference · {name}", f"could not read the dates in config.yml ({e}); write them as 2027-04-16", label)
+            continue
         try:
             found, pages_seen = [], 0
             if "{year}" in url:
@@ -1957,7 +1984,7 @@ def fetch_events(cfg: dict) -> dict | None:
             reason = "on the hide list"
         elif e["reg"] == "closed":
             reason = "registration closed"
-        elif dl and dl < TODAY - grace:
+        elif dl and dl < TODAY - grace and not is_conf:
             reason = f"deadline passed more than {grace_days} days ago"
         elif is_conf and s > conf_horizon:
             reason = "more than 12 months ahead" if conf_window == 365 else "too far ahead"
@@ -1967,6 +1994,9 @@ def fetch_events(cfg: dict) -> dict | None:
             reason = f"starts within {no_deadline_days} days and no deadline found"
         else:
             reason = ""
+        if not reason and is_conf and dl and dl < TODAY:
+            # A conference stays after its abstract/sign-up deadline; only the deadline is no longer shown
+            e.update(deadline="", deadline_label="", deadline_text="")
         if reason:
             dropped[reason] += 1
             EVENT_REPORT.append({"status": "left out", "reason": reason, **{k: e[k] for k in
